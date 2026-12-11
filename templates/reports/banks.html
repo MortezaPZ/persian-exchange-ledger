@@ -12,8 +12,11 @@
     <a href="?export=xlsx" class="btn btn-secondary">خروجی اکسل</a>
     <a href="?export=pdf" class="btn btn-secondary">خروجی PDF</a>
     <button onclick="window.print()" class="btn btn-secondary">چاپ</button>
+    <button type="button" class="btn btn-secondary no-print" data-open-dialog="report-email-banks">ارسال به ایمیل</button>
+    {% include "reports/_email_dialog.html" with report_key="banks" %}
   </div>
 </div>
+{% include "reports/_display_controls.html" %}
 
 <div class="card">
   <div class="card-body tight">

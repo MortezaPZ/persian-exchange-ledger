@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% load sarrafi %}
+{% block title %}تاریخچه تراز دارایی — {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>تاریخچه تراز دارایی</h1>
+    <p>آرشیو روزانه — هر روز، تراز پایان همان روز خودش را نشان می‌دهد.</p>
+  </div>
+  <div class="page-actions">
+    <a href="{% url 'reports:net_worth' %}" class="btn btn-secondary">بازگشت به تراز امروز</a>
+  </div>
+</div>
+{% include "reports/_display_controls.html" %}
+
+<div class="card">
+  <div class="card-body tight">
+    <div class="table-wrap">
+      <table class="data">
+        <thead>
+          <tr><th>تاریخ</th><th>جمع کل تراز دارایی ({{ BASE_UNIT }})</th><th>نوع ثبت</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for snap in snapshots %}
+            <tr>
+              <td>{{ snap.date|jalali }}</td>
+              <td class="num">{% plain_money snap.grand_total None %}</td>
+              <td>{% if snap.is_automatic %}<span class="badge badge-neutral">خودکار</span>{% else %}<span class="badge badge-buy">دستی</span>{% endif %}</td>
+              <td><a href="{% url 'reports:net_worth_snapshot_detail' snap.pk %}">جزئیات ←</a></td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4" class="empty">هنوز آرشیوی ثبت نشده است — از فردا خودکار شروع می‌شود.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% load sarrafi %}
+{% block title %}گروه‌های مشتریان — {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>گروه‌های مشتریان</h1>
+    <p>دسته‌بندی مشتری‌ها — مثلاً «مشتریان درهمی»، «مشتریان تتر» یا «مشتریان شیراز».</p>
+  </div>
+  {% if 'party.manage' in MY_PERMS %}
+  <div class="page-actions">
+    <a href="{% url 'core:group_create' %}" class="btn">تعریف گروه جدید</a>
+  </div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-body tight">
+    <div class="table-wrap">
+      <table class="data">
+        <thead>
+          <tr><th>نام گروه</th><th>مبنای گروه‌بندی</th><th>ارز</th><th>تعداد مشتریان</th><th>وضعیت</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <td><strong>{{ row.group.name }}</strong></td>
+              <td>{{ row.group.get_basis_display }}</td>
+              <td>{{ row.group.currency.name|default:"—" }}</td>
+              <td class="num">{{ row.count|fa }}</td>
+              <td>
+                {% if row.group.is_active %}<span class="badge badge-final">فعال</span>
+                {% else %}<span class="badge badge-neutral">غیرفعال</span>{% endif %}
+              </td>
+              <td>
+                {% if 'party.manage' in MY_PERMS %}
+                  <a href="{% url 'core:group_edit' row.group.pk %}" class="btn btn-secondary btn-sm">ویرایش</a>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6" class="empty">
+              <strong>هنوز گروهی تعریف نشده است.</strong>
+              {% if 'party.manage' in MY_PERMS %}
+                با دکمه بالا اولین گروه را بسازید — مثلاً نام «مشتریان درهمی»، مبنای «ارز» و ارز «درهم».
+              {% endif %}
+            </td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

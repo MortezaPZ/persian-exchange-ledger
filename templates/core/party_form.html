@@ -20,6 +20,7 @@
       {% csrf_token %}
       <div class="form-grid">
         {% include "_field.html" with field=form.kind %}
+        {% include "_field.html" with field=form.groups %}
         {% include "_field.html" with field=form.name %}
         {% include "_field.html" with field=form.currency %}
         {% include "_field.html" with field=form.code %}

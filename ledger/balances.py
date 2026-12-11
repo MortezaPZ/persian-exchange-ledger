@@ -10,7 +10,7 @@
 """
 from decimal import Decimal
 
-from django.db.models import DecimalField, F, Q, Sum, Value
+from django.db.models import Count, DecimalField, F, Q, Sum, Value
 from django.db.models.functions import Coalesce
 
 from core.models import Currency, Party
@@ -204,15 +204,24 @@ def house_accounts_summary(*, as_of=None):
     return rows
 
 
-def customers_overview(*, as_of=None, search=None, only_nonzero=False):
-    """فهرست مشتری‌ها با مانده هر ارز و معادل ریالی — برای صفحه اصلی."""
+def customers_overview(*, as_of=None, search=None, only_nonzero=False, group=None):
+    """فهرست مشتری‌ها با مانده هر ارز و معادل ریالی — برای صفحه اصلی.
+
+    ``group`` اگر داده شود، فقط مشتریان عضو آن گروه (مثلاً «مشتریان درهمی») را
+    برمی‌گرداند — مورد کارفرما برای دیدن جداگانه‌ی مشتریان هر ارز.
+    """
     parties = Party.objects.filter(kind=Party.Kind.CUSTOMER)
     if search:
         parties = parties.filter(Q(name__icontains=search) | Q(code__icontains=search)
                                  | Q(phone__icontains=search))
-    parties = list(parties.order_by("name"))
-
-    balances = bulk_party_balances(parties=parties, as_of=as_of, only_nonzero=False)
+    if group is not None:
+        parties = parties.filter(groups=group)
+    if only_nonzero:
+        balances = bulk_party_balances(parties=parties, as_of=as_of, only_nonzero=True)
+        parties = list(parties.filter(pk__in=balances).order_by("name").distinct())
+    else:
+        parties = list(parties.order_by("name").distinct())
+        balances = bulk_party_balances(parties=parties, as_of=as_of, only_nonzero=False)
     currencies_by_id = {c.id: c for c in Currency.objects.all()}
     rate_map = latest_rate_map(at=as_of)
 
@@ -291,7 +300,7 @@ def currency_totals(*, as_of=None):
     ]
 
 
-def net_worth_snapshot(*, as_of=None):
+def net_worth_snapshot(*, as_of=None, rate_map=None):
     """تراز دارایی: جمع کل دارایی خالص صرافی به ریال، الان.
 
     فرمول ساده است: (نقدی که در بانک‌ها و صندوق‌ها داریم) + (خالص طلب از
@@ -302,25 +311,34 @@ def net_worth_snapshot(*, as_of=None):
     حساب می‌شد.
 
     هر ارز غیرپایه با نرخ همین لحظه به ریال تبدیل و جمع می‌شود.
+
+    ``rate_map`` برای آرشیو روزانه است: نگاشت {id ارز: نرخ} از پیش محاسبه‌شده
+    برای همان تاریخ، تا چند روز بتوانند پشت‌سرهم آرشیو شوند بدون اینکه نرخ هر
+    روز از نو پرس‌وجو شود. اگر داده نشود، نرخ همان لحظه خوانده می‌شود.
     """
     currencies = list(Currency.objects.filter(is_active=True).order_by("sort_order", "code"))
     ids = [c.id for c in currencies]
 
+    base_qs = posted_entries()
+    if as_of:
+        base_qs = base_qs.filter(date__lte=as_of)
+
     house_rows = (
-        posted_entries()
+        base_qs
         .filter(currency_id__in=ids, party__kind__in=[Party.Kind.BANK, Party.Kind.CASHBOX])
         .values("currency").annotate(total=Sum("amount"))
     )
     house_totals = {r["currency"]: r["total"] for r in house_rows}
 
     customer_rows = (
-        posted_entries()
+        base_qs
         .filter(currency_id__in=ids, party__kind=Party.Kind.CUSTOMER)
         .values("currency").annotate(total=Sum("amount"))
     )
     customer_totals = {r["currency"]: r["total"] for r in customer_rows}
 
-    rate_map = latest_rate_map(at=as_of)
+    if rate_map is None:
+        rate_map = latest_rate_map(at=as_of)
     rows = []
     grand_total = ZERO
     missing = []
@@ -343,6 +361,45 @@ def net_worth_snapshot(*, as_of=None):
         })
 
     return {"rows": rows, "grand_total": grand_total, "missing_rates": missing}
+
+
+def average_trade_prices(*, date_to=None):
+    """میانگین وزنی نرخ خرید و میانگین وزنی نرخ فروش هر ارز، تا یک تاریخ.
+
+    این با «میانگین بهای تمام‌شده موجودی فعلی» (InventoryPosition.avg_unit_cost)
+    فرق دارد: آن عدد فقط میانگین خریدهای هنوز-نفروخته را نشان می‌دهد و با هر
+    فروش دست نمی‌خورد. این تابع برعکس، میانگین کل خریدها را جدا از میانگین کل
+    فروش‌ها حساب می‌کند — یعنی «تا این لحظه، به طور متوسط چند خریدم/فروختم».
+    """
+    from .models import Deal
+
+    qs = Deal.objects.exclude(voucher__status=Voucher.Status.DRAFT)
+    if date_to:
+        qs = qs.filter(date__lte=date_to)
+
+    rows = qs.values("currency", "side").annotate(
+        qty=Sum("quantity"), total=Sum("total_base"), count=Count("id")
+    )
+
+    result = {}
+    for row in rows:
+        bucket = result.setdefault(row["currency"], {"buy": None, "sell": None})
+        avg = (row["total"] / row["qty"]) if row["qty"] else None
+        bucket[row["side"]] = {"avg": avg, "qty": row["qty"], "count": row["count"]}
+
+    currencies_by_id = {c.id: c for c in Currency.objects.all()}
+    output = []
+    for currency_id, data in result.items():
+        currency = currencies_by_id.get(currency_id)
+        if currency is None:
+            continue
+        output.append({
+            "currency": currency,
+            "buy": data.get("buy"),
+            "sell": data.get("sell"),
+        })
+    output.sort(key=lambda r: r["currency"].sort_order)
+    return output
 
 
 def debit_credit_totals(*, date_from=None, date_to=None):

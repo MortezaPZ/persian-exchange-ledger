@@ -10,7 +10,80 @@
   </div>
 </div>
 
-{% include "reports/_range_filter.html" %}
+<form method="get" class="filter-bar">
+  <div class="field">
+    <label>از تاریخ</label>
+    <input type="text" name="from" value="{{ date_from }}" class="input date-input" dir="ltr" placeholder="۱۴۰۵/۰۵/۰۱">
+  </div>
+  <div class="field">
+    <label>تا تاریخ</label>
+    <input type="text" name="to" value="{{ date_to }}" class="input date-input" dir="ltr" placeholder="۱۴۰۵/۰۵/۳۱">
+  </div>
+  <div class="field">
+    <label>نوع</label>
+    <select name="side" class="input">
+      <option value="">خرید و فروش</option>
+      <option value="buy" {% if side == "buy" %}selected{% endif %}>فقط خرید</option>
+      <option value="sell" {% if side == "sell" %}selected{% endif %}>فقط فروش</option>
+    </select>
+  </div>
+  <div class="field">
+    <label>ارز</label>
+    <select name="currency" class="input">
+      <option value="">همه ارزها</option>
+      {% for c in currencies %}
+        <option value="{{ c.pk }}" {% if selected_currency and c.pk == selected_currency.pk %}selected{% endif %}>{{ c.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field"><label>&nbsp;</label><button type="submit" class="btn">اعمال فیلتر</button></div>
+  <div class="field">
+    <label>&nbsp;</label>
+    <a href="{% querystring_export 'xlsx' %}" class="btn btn-secondary">خروجی اکسل</a>
+  </div>
+  <div class="field">
+    <label>&nbsp;</label>
+    <a href="{% querystring_export 'pdf' %}" class="btn btn-secondary">خروجی PDF</a>
+  </div>
+  <div class="field">
+    <label>&nbsp;</label>
+    <button type="button" onclick="window.print()" class="btn btn-secondary">چاپ</button>
+  </div>
+  <div class="field">
+    <label>&nbsp;</label>
+    <button type="button" class="btn btn-secondary no-print"
+            data-open-dialog="report-email-daily">ارسال به ایمیل</button>
+  </div>
+</form>
+{% include "reports/_email_dialog.html" with report_key="daily" %}
+{% include "reports/_display_controls.html" %}
+
+<div class="card" style="margin-bottom:18px">
+  <div class="card-head">
+    <h2>میانگین قیمت تمام‌شده خرید و فروش</h2>
+    <span class="hint">تجمعی از ابتدا تا «تا تاریخ» انتخابی — مستقل از فیلتر نوع/ارز بالا</span>
+  </div>
+  <div class="card-body tight">
+    <div class="table-wrap">
+      <table class="data">
+        <thead><tr><th>ارز</th><th>میانگین خرید</th><th>مقدار کل خرید</th><th>میانگین فروش</th><th>مقدار کل فروش</th></tr></thead>
+        <tbody>
+          {% for row in avg_prices %}
+            <tr>
+              <td><strong>{{ row.currency.name }}</strong></td>
+              <td class="num">{% if row.buy %}{{ row.buy.avg|base_amount }}{% else %}<span class="muted">—</span>{% endif %}</td>
+              <td class="num muted">{% if row.buy %}{{ row.buy.qty|amount:row.currency.decimal_places }}{% else %}—{% endif %}</td>
+              <td class="num">{% if row.sell %}{{ row.sell.avg|base_amount }}{% else %}<span class="muted">—</span>{% endif %}</td>
+              <td class="num muted">{% if row.sell %}{{ row.sell.qty|amount:row.currency.decimal_places }}{% else %}—{% endif %}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="5" class="empty">هنوز معامله‌ای ثبت نشده است.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
 
 <div class="grid grid-3" style="margin-bottom:18px">
   <div class="stat">

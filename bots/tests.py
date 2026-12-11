@@ -35,8 +35,8 @@ class BotTestBase(TestCase):
                                           sort_order=1)
 
         cls.customer = Party.objects.create(
-            kind=Party.Kind.CUSTOMER, name="مشتری آزمایشی",
-            telegram_id="test-telegram-user", whatsapp_no="9812345678",
+            kind=Party.Kind.CUSTOMER, name="مشتری نمونه",
+            telegram_id="123456789", whatsapp_no="989000000001",
         )
         cls.bank = Party.objects.create(kind=Party.Kind.BANK, name="بانک سامان",
                                         currency=cls.rial, code="SAMAN")
@@ -48,28 +48,28 @@ class BotTestBase(TestCase):
 
 class SenderResolutionTests(BotTestBase):
     def test_resolves_telegram_id(self):
-        party = resolve_party(BotConfig.Platform.TELEGRAM, "test-telegram-user")
+        party = resolve_party(BotConfig.Platform.TELEGRAM, "123456789")
         self.assertEqual(party, self.customer)
 
     def test_resolves_whatsapp_with_country_code(self):
         self.assertEqual(
-            resolve_party(BotConfig.Platform.WHATSAPP, "9812345678"), self.customer
+            resolve_party(BotConfig.Platform.WHATSAPP, "989000000001"), self.customer
         )
 
     def test_resolves_whatsapp_with_leading_zero(self):
-        """شماره ممکن است با صفر شروع شود یا با کد کشور ذخیره شده باشد."""
+        """شماره ممکن است با ۰۹۱۲ بیاید ولی با ۹۸۹۱۲ ذخیره شده باشد."""
         self.assertEqual(
-            resolve_party(BotConfig.Platform.WHATSAPP, "012345678"), self.customer
+            resolve_party(BotConfig.Platform.WHATSAPP, "09000000001"), self.customer
         )
 
     def test_unknown_sender_returns_none(self):
         self.assertIsNone(resolve_party(BotConfig.Platform.TELEGRAM, "999999"))
-        self.assertIsNone(resolve_party(BotConfig.Platform.WHATSAPP, "980000000"))
+        self.assertIsNone(resolve_party(BotConfig.Platform.WHATSAPP, "989350000000"))
 
     def test_inactive_customer_not_resolved(self):
         self.customer.is_active = False
         self.customer.save(update_fields=["is_active"])
-        self.assertIsNone(resolve_party(BotConfig.Platform.TELEGRAM, "test-telegram-user"))
+        self.assertIsNone(resolve_party(BotConfig.Platform.TELEGRAM, "123456789"))
 
     def test_empty_sender_returns_none(self):
         self.assertIsNone(resolve_party(BotConfig.Platform.TELEGRAM, ""))
@@ -93,8 +93,8 @@ class BalanceReplyTests(BotTestBase):
         )
 
     def test_balance_reply_contains_both_currencies(self):
-        reply, _ = handle_incoming(BotConfig.Platform.TELEGRAM, "test-telegram-user", "مانده")
-        self.assertIn("مشتری آزمایشی", reply)
+        reply, _ = handle_incoming(BotConfig.Platform.TELEGRAM, "123456789", "مانده")
+        self.assertIn("مشتری نمونه", reply)
         self.assertIn("درهم", reply)
         self.assertIn("بدهکار", reply)
         self.assertIn("بستانکار", reply)
@@ -103,7 +103,7 @@ class BalanceReplyTests(BotTestBase):
         """عددی که ربات می‌گوید باید دقیقاً همان چیزی باشد که در سامانه هست."""
         from ledger import balances
 
-        reply, _ = handle_incoming(BotConfig.Platform.TELEGRAM, "test-telegram-user", "موجودی")
+        reply, _ = handle_incoming(BotConfig.Platform.TELEGRAM, "123456789", "موجودی")
         balance = balances.party_balances_map(self.customer)
 
         # ۱۰۰ درهم بستانکار
@@ -111,16 +111,16 @@ class BalanceReplyTests(BotTestBase):
         self.assertIn("۱۰۰", reply)
 
     def test_statement_command(self):
-        reply, _ = handle_incoming(BotConfig.Platform.TELEGRAM, "test-telegram-user", "گردش")
+        reply, _ = handle_incoming(BotConfig.Platform.TELEGRAM, "123456789", "گردش")
         self.assertIn("تراکنش آخر", reply)
 
     def test_help_command(self):
-        reply, _ = handle_incoming(BotConfig.Platform.TELEGRAM, "test-telegram-user", "راهنما")
+        reply, _ = handle_incoming(BotConfig.Platform.TELEGRAM, "123456789", "راهنما")
         self.assertIn("مانده", reply)
         self.assertIn("امکان ثبت یا تغییر", reply)
 
     def test_persian_digits_in_reply(self):
-        reply, _ = handle_incoming(BotConfig.Platform.TELEGRAM, "test-telegram-user", "مانده")
+        reply, _ = handle_incoming(BotConfig.Platform.TELEGRAM, "123456789", "مانده")
         self.assertTrue(any(digit in reply for digit in "۰۱۲۳۴۵۶۷۸۹"))
 
 
@@ -129,7 +129,7 @@ class SecurityTests(BotTestBase):
         reply, _ = handle_incoming(BotConfig.Platform.TELEGRAM, "999999", "مانده")
         self.assertIn("ثبت نشده", reply)
         # هیچ نامی، مبلغی یا نام ارزی نباید لو برود
-        self.assertNotIn("محمدی", reply)
+        self.assertNotIn("عادل", reply)
         self.assertNotIn("درهم", reply)
         self.assertNotIn("بدهکار", reply)
 
@@ -150,20 +150,20 @@ class SecurityTests(BotTestBase):
             "ثبت کن ۱۰۰۰ درهم", "واریز شد ۵۰۰۰۰۰۰۰",
             "/start", "delete all", "درهم بخر",
         ]:
-            handle_incoming(BotConfig.Platform.TELEGRAM, "test-telegram-user", text)
+            handle_incoming(BotConfig.Platform.TELEGRAM, "123456789", text)
         self.assertEqual(Voucher.objects.count(), before)
 
     def test_unrecognized_command_gets_help(self):
-        reply, _ = handle_incoming(BotConfig.Platform.TELEGRAM, "test-telegram-user", "سلام خوبی")
+        reply, _ = handle_incoming(BotConfig.Platform.TELEGRAM, "123456789", "سلام خوبی")
         self.assertIn("متوجه پیام شما نشدم", reply)
 
     def test_duplicate_message_ignored(self):
         """اگر سرویس پیام را دوباره بفرستد، دوباره پردازش نمی‌شود."""
         first, _ = handle_incoming(
-            BotConfig.Platform.TELEGRAM, "test-telegram-user", "مانده", external_id="msg-1"
+            BotConfig.Platform.TELEGRAM, "123456789", "مانده", external_id="msg-1"
         )
         second, _ = handle_incoming(
-            BotConfig.Platform.TELEGRAM, "test-telegram-user", "مانده", external_id="msg-1"
+            BotConfig.Platform.TELEGRAM, "123456789", "مانده", external_id="msg-1"
         )
         self.assertIsNotNone(first)
         self.assertIsNone(second)

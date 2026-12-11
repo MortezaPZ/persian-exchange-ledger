@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}تبدیل ارز به ارز — {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>تبدیل ارز به ارز</h1>
+    <p>وقتی یک ارز مستقیم با ارز دیگر جابه‌جا می‌شود، بدون واسطه ریال — و طرف دریافت و پرداخت می‌توانند دو نفر متفاوت باشند.</p>
+  </div>
+</div>
+
+<div class="notice" style="margin-bottom:16px; max-width:820px">
+  <strong>مثال:</strong>
+  مشتری «ب» ۵۰۰ تتر مستقیم به صندوق شما می‌فرستد. در ازایش، شما ۱٬۰۰۰ درهم به
+  مشتری «الف» (که قبلاً چیزی برای همین معامله تحویل داده) بدهکار می‌شوید.
+  اینجا «طرف دریافت» (ب) و «طرف پرداخت» (الف) دو نفر کاملاً متفاوت‌اند.
+</div>
+
+<div class="card" style="max-width:820px">
+  <div class="card-body">
+    {% if form.non_field_errors %}
+      <div class="notice danger" style="margin-bottom:14px">
+        {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+      </div>
+    {% endif %}
+    <form method="post" data-once>
+      {% csrf_token %}
+
+      <h3 style="font-size:14px; margin:0 0 10px; color:var(--primary-dark)">آنچه دریافت می‌کنید</h3>
+      <div class="form-grid">
+        {% include "_field.html" with field=form.date %}
+        {% include "_field.html" with field=form.in_currency %}
+        {% include "_field.html" with field=form.in_amount %}
+        {% include "_field.html" with field=form.in_party %}
+        {% include "_field.html" with field=form.in_account wide=1 %}
+      </div>
+
+      <h3 style="font-size:14px; margin:20px 0 10px; color:var(--primary-dark)">آنچه پرداخت می‌کنید</h3>
+      <div class="form-grid">
+        {% include "_field.html" with field=form.out_currency %}
+        {% include "_field.html" with field=form.out_amount %}
+        {% include "_field.html" with field=form.out_party %}
+        {% include "_field.html" with field=form.out_account wide=1 %}
+      </div>
+
+      <div class="form-grid" style="margin-top:14px">
+        {% include "_field.html" with field=form.description wide=1 %}
+      </div>
+
+      {% if description_suggestions %}
+        <div class="field wide" style="margin-top:-6px">
+          <label>شرح‌های قبلی — برای استفاده کلیک کنید</label>
+          <div class="chips" id="descSuggestions">
+            {% for text in description_suggestions %}
+              <button type="button" class="chip chip-btn" data-text="{{ text }}">{{ text|truncatechars:55 }}</button>
+            {% endfor %}
+          </div>
+          <span class="help">با کلیک، متن در کادر شرح می‌نشیند.</span>
+        </div>
+      {% endif %}
+
+      <div class="notice warn" style="margin-top:16px">
+        سود و زیان این نوع معامله فعلاً در گزارش «سود و زیان تسعیر» حساب نمی‌شود
+        (آن گزارش فقط معاملات ارز-به-ریال را می‌بیند).
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn">ثبت قطعی سند</button>
+        <a href="{% url 'ledger:dashboard' %}" class="btn btn-secondary">انصراف</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

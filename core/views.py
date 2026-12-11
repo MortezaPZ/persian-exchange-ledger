@@ -1,5 +1,6 @@
 from django.contrib import messages
-from django.db.models import Q
+from django.contrib.auth.decorators import login_required
+from django.db.models import Count, Q
 from django.forms import inlineformset_factory
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -10,9 +11,15 @@ from accounts.models import AuditLog
 from accounts.permissions import Perm
 
 from . import rates
-from .forms import (CurrencyForm, ManualRateForm, PartyForm, RateSourceForm,
-                    RateSourceMappingForm)
-from .models import Currency, FxRate, Party, RateSource, RateSourceMapping
+from .forms import (CurrencyForm, CustomerGroupForm, ManualRateForm, PartyForm,
+                    RateSourceForm, RateSourceMappingForm)
+from .models import (Currency, CustomerGroup, FxRate, Party, RateSource,
+                     RateSourceMapping)
+
+
+@login_required
+def whats_new(request):
+    return render(request, "core/whats_new.html")
 
 
 # --------------------------------------------------------------------------
@@ -25,18 +32,28 @@ def party_list(request):
     kind = request.GET.get("kind") or ""
     q = (request.GET.get("q") or "").strip()
     show_inactive = request.GET.get("inactive") == "1"
+    group = request.GET.get("group") or ""
 
     parties = Party.objects.select_related("currency")
     if kind:
         parties = parties.filter(kind=kind)
+    if group:
+        parties = parties.filter(groups=group)
     if q:
         parties = parties.filter(Q(name__icontains=q) | Q(code__icontains=q) | Q(phone__icontains=q))
     if not show_inactive:
         parties = parties.filter(is_active=True)
-    parties = list(parties.order_by("kind", "name"))
+    parties = list(parties.order_by("kind", "name").distinct())
 
     balances = bulk_party_balances(parties=parties)
     currencies = {c.id: c for c in Currency.objects.all()}
+    group_names = {}
+    for party_id, name in (
+        CustomerGroup.objects.filter(parties__in=parties)
+        .order_by("basis", "name")
+        .values_list("parties", "name")
+    ):
+        group_names.setdefault(party_id, []).append(name)
     rows = []
     for party in parties:
         cells = [
@@ -47,11 +64,12 @@ def party_list(request):
             )
             if amt != 0
         ]
-        rows.append({"party": party, "cells": cells})
+        rows.append({"party": party, "cells": cells, "groups": group_names.get(party.id, [])})
 
     return render(request, "core/party_list.html", {
         "rows": rows, "kind": kind, "q": q, "show_inactive": show_inactive,
-        "kinds": Party.Kind.choices,
+        "group": group, "kinds": Party.Kind.choices,
+        "groups": CustomerGroup.objects.filter(is_active=True).order_by("basis", "name"),
     })
 
 
@@ -64,16 +82,54 @@ def party_edit(request, pk=None):
         before = None if is_new else {"name": instance.name, "is_active": instance.is_active,
                                       "phone": instance.phone}
         party = form.save()
+        group_names = list(party.groups.values_list("name", flat=True))
         audit.log(
             AuditLog.Action.CREATE if is_new else AuditLog.Action.UPDATE,
             summary=("تعریف طرف حساب " if is_new else "ویرایش طرف حساب ") + party.name,
             model_name="Party", object_id=party.pk,
             before=before,
-            after={"name": party.name, "is_active": party.is_active, "phone": party.phone},
+            after={"name": party.name, "is_active": party.is_active, "phone": party.phone,
+                   "groups": group_names},
         )
         messages.success(request, f"طرف حساب «{party.name}» ذخیره شد.")
         return redirect("core:party_list")
     return render(request, "core/party_form.html", {"form": form, "instance": instance})
+
+
+# --------------------------------------------------------------------------
+# گروه‌های مشتریان
+# --------------------------------------------------------------------------
+@require_perm(Perm.PARTY_MANAGE)
+def group_list(request):
+    groups = CustomerGroup.objects.select_related("currency").order_by("basis", "name")
+    counts = {
+        g_id: n
+        for g_id, n in CustomerGroup.objects.annotate(c=Count("parties"))
+        .values_list("id", "c")
+    }
+    rows = [{"group": g, "count": counts.get(g.id, 0)} for g in groups]
+    return render(request, "core/group_list.html", {"rows": rows})
+
+
+@require_perm(Perm.PARTY_MANAGE)
+def group_edit(request, pk=None):
+    instance = get_object_or_404(CustomerGroup, pk=pk) if pk else None
+    form = CustomerGroupForm(request.POST or None, instance=instance)
+    if request.method == "POST" and form.is_valid():
+        is_new = instance is None
+        before = None if is_new else {"name": instance.name, "basis": instance.basis}
+        group = form.save()
+        audit.log(
+            AuditLog.Action.CREATE if is_new else AuditLog.Action.UPDATE,
+            summary=("تعریف گروه مشتری " if is_new else "ویرایش گروه مشتری ") + group.name,
+            model_name="CustomerGroup", object_id=group.pk,
+            before=before,
+            after={"name": group.name, "basis": group.basis,
+                   "currency": group.currency.code if group.currency_id else None},
+        )
+        messages.success(request, f"گروه «{group.name}» ذخیره شد.")
+        return redirect("core:group_list")
+    return render(request, "core/group_form.html", {"form": form, "instance": instance})
 
 
 @require_perm(Perm.PARTY_VIEW, Perm.PARTY_MANAGE)

@@ -205,10 +205,10 @@ def post_deal(*, side, date, counterparty, currency, quantity, unit_price,
               delivery_account=None):
     """ثبت یک معامله خرید یا فروش ارز.
 
-    مثال فروش ۸۳۰۰ درهم به نرخ ۵۱٬۲۰۰ به مشتری آزمایشی، چهار سطر می‌سازد:
+    مثال فروش ۸۳۰۰ درهم به نرخ ۵۱٬۲۰۰ به مشتری دوم، چهار سطر می‌سازد:
         درهم : موقعیت ارزی درهم      بدهکار   ۸,۳۰۰
-        درهم : مشتری آزمایشی           بستانکار ۸,۳۰۰
-        ریال : مشتری آزمایشی           بدهکار   ۴۲۴,۹۶۰,۰۰۰
+        درهم : مشتری دوم           بستانکار ۸,۳۰۰
+        ریال : مشتری دوم           بدهکار   ۴۲۴,۹۶۰,۰۰۰
         ریال : موقعیت ارزی ریال      بستانکار ۴۲۴,۹۶۰,۰۰۰
 
     یعنی مشتری بابت ریال به ما بدهکار می‌شود و ما بابت درهم به او بدهکار
@@ -541,6 +541,90 @@ def post_income(*, date, category, account, currency, amount, description="",
     summary = f"درآمد «{category.name}» — {amount:g} {currency.name} به {account.name}"
     return post_voucher(
         kind=Voucher.Kind.INCOME, date=date, lines=lines,
+        description=description or summary, created_by=created_by,
+        external_key=external_key, audit_summary=summary,
+    )
+
+
+@transaction.atomic
+def post_currency_exchange(*, date,
+                           in_currency, in_amount, in_party, in_account=None,
+                           out_currency, out_amount, out_party, out_account=None,
+                           description="", created_by, external_key=None):
+    """تبدیل مستقیم یک ارز به ارز دیگر، بدون واسطه ریال.
+
+    برای معاملاتی مثل «یک مشتری تتر به صندوق ما می‌فرستد و در عوض، درهم را
+    به یک مشتری دیگر بدهکار می‌شویم». برخلاف post_deal که همیشه یک طرف ریال
+    است، اینجا هر دو طرف می‌توانند هر ارزی باشند و می‌توانند دو طرف حساب
+    کاملاً متفاوت باشند — دقیقاً مثل شبکه حواله.
+
+    مثال: مشتری «ب» ۵۰۰ تتر به صندوق تتر شما می‌فرستد (in_account=صندوق تتر)
+    و شما در ازایش ۱۰۰۰ درهم به مشتری «الف» بدهکار می‌شوید (out_account
+    خالی می‌ماند، چون هنوز تحویلش نداده‌اید):
+
+        تتر : موقعیت ارزی تتر    بستانکار   ۵۰۰
+        تتر : صندوق تتر           بدهکار     ۵۰۰
+        درهم: موقعیت ارزی درهم   بدهکار    ۱,۰۰۰
+        درهم: الف                بستانکار  ۱,۰۰۰
+
+    اگر هر دو طرف با هم تسویه فوری داشته باشند (in_account و out_account
+    هر دو داده شوند)، هیچ طرف حسابی مانده‌ای نمی‌گیرد و فقط دو صندوق خودمان
+    جابه‌جا می‌شوند.
+
+    نکته: سود/زیان این نوع معامله در گزارش «سود و زیان تسعیر» حساب نمی‌شود
+    (آن گزارش فقط معاملات ارز-به-ریال را می‌بیند)، چون ارزش‌گذاری تبدیل
+    ارز-به-ارز نیاز به نرخ لحظه‌ای هر دو ارز دارد و فعلاً به‌عنوان یک قابلیت
+    جداگانه ثبت شده تا بعداً اضافه شود.
+    """
+    if in_currency.id == out_currency.id:
+        raise LedgerError(
+            "دو ارز باید متفاوت باشند؛ برای جابه‌جایی یک ارز بین دو حساب خودتان "
+            "از «انتقال داخلی» و بین دو مشتری از «انتقال بین مشتریان» استفاده کنید."
+        )
+
+    in_amount = Decimal(in_amount)
+    out_amount = Decimal(out_amount)
+    if in_amount <= ZERO or out_amount <= ZERO:
+        raise LedgerError("مبلغ‌ها باید بزرگ‌تر از صفر باشند.")
+
+    for account, currency, label in (
+        (in_account, in_currency, "دریافت"), (out_account, out_currency, "پرداخت"),
+    ):
+        if account is None:
+            continue
+        if account.currency_id != currency.id:
+            raise LedgerError(f"حساب {label} باید از جنس {currency.name} باشد.")
+        if not account.is_active:
+            raise LedgerError(f"حساب «{account.name}» غیرفعال است.")
+
+    if not in_party.is_active:
+        raise LedgerError(f"طرف حساب «{in_party.name}» غیرفعال است.")
+    if not out_party.is_active:
+        raise LedgerError(f"طرف حساب «{out_party.name}» غیرفعال است.")
+
+    in_position = Party.position_for(in_currency)
+    out_position = Party.position_for(out_currency)
+    in_side = in_account or in_party
+    out_side = out_account or out_party
+
+    lines = [
+        EntryLine(in_position, in_currency, -in_amount, "ورود ارز از تبدیل"),
+        EntryLine(
+            in_side, in_currency, in_amount,
+            "ورود به صندوق" if in_account else "بدهی طرف حساب بابت تحویل ارز",
+        ),
+        EntryLine(out_position, out_currency, out_amount, "خروج ارز از تبدیل"),
+        EntryLine(
+            out_side, out_currency, -out_amount,
+            "خروج از صندوق" if out_account else "طلب طرف حساب بابت تبدیل ارز",
+        ),
+    ]
+    summary = (
+        f"تبدیل {describe(in_amount, in_currency)} از {in_party.name} به "
+        f"{describe(out_amount, out_currency)} برای {out_party.name}"
+    )
+    return post_voucher(
+        kind=Voucher.Kind.EXCHANGE, date=date, lines=lines,
         description=description or summary, created_by=created_by,
         external_key=external_key, audit_summary=summary,
     )

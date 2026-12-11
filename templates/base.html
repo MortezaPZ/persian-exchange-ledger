@@ -16,16 +16,8 @@
     <span class="brand-mark">₪</span>
     <span class="brand-text">{{ APP_NAME }}</span>
   </a>
-  {% if TOPBAR_BALANCES %}
-    <div class="topbar-balances" id="topbarBalances" title="موجودی صرافی از هر ارز">
-      {% for row in TOPBAR_BALANCES %}
-        <span class="tb-item">
-          <span class="tb-name">{{ row.currency|unit_label }}</span>
-          <span class="tb-value {% if row.amount < 0 %}neg{% elif row.amount > 0 %}pos{% endif %}">{% topbar_amount row %}</span>
-        </span>
-      {% endfor %}
-    </div>
-  {% endif %}
+  <a class="badge badge-neutral" href="{% url 'core:whats_new' %}" title="نمایش تغییرات و مسیر دسترسی به امکانات">نسخه ۸</a>
+  <div class="topbar-balances" id="topbarBalances" title="ماندهٔ لحظه‌ای ریال، درهم، دلار و تتر"></div>
 
   <div class="topbar-left">
     <span class="today">{{ TODAY_JALALI|fa }}</span>
@@ -50,6 +42,7 @@
       <a href="{% url 'ledger:cash_create' 'pay' %}" class="nav-link">ثبت پرداخت</a>
       <a href="{% url 'ledger:transfer_create' %}" class="nav-link">انتقال داخلی</a>
       <a href="{% url 'ledger:party_transfer_create' %}" class="nav-link">انتقال بین مشتریان</a>
+      <a href="{% url 'ledger:currency_exchange_create' %}" class="nav-link">تبدیل ارز به ارز</a>
       <a href="{% url 'ledger:expense_income_create' 'expense' %}" class="nav-link">ثبت هزینه</a>
       <a href="{% url 'ledger:expense_income_create' 'income' %}" class="nav-link">ثبت درآمد</a>
     {% endif %}
@@ -59,6 +52,9 @@
     <span class="nav-title">حساب‌ها</span>
     {% if 'party.view' in MY_PERMS or 'party.manage' in MY_PERMS %}
       <a href="{% url 'core:party_list' %}" class="nav-link">طرف حساب‌ها</a>
+    {% endif %}
+    {% if 'party.manage' in MY_PERMS %}
+      <a href="{% url 'core:group_list' %}" class="nav-link">گروه‌های مشتریان</a>
     {% endif %}
     {% if 'report.statement' in MY_PERMS %}
       <a href="{% url 'ledger:statement' %}" class="nav-link">صورتحساب مشتری</a>

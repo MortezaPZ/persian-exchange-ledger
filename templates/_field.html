@@ -1,7 +1,16 @@
 {# رندر یک فیلد فرم با برچسب، راهنما و خطا #}
 <div class="field{% if wide %} wide{% endif %}">
   <label for="{{ field.id_for_label }}"{% if field.field.required %} class="required"{% endif %}>{{ field.label }}</label>
-  {{ field }}
+  {% if lockable %}
+    <div class="field-control">
+      {{ field }}
+      <button type="button" class="field-lock" data-lock-field="{{ field.html_name }}"
+              data-lock-label="{{ field.label }}" aria-pressed="false"
+              aria-label="قفل کردن {{ field.label }}" title="ثابت نگه‌داشتن این مقدار">🔓</button>
+    </div>
+  {% else %}
+    {{ field }}
+  {% endif %}
   {% if field.help_text %}<span class="help">{{ field.help_text }}</span>{% endif %}
   {% for error in field.errors %}<span class="error">{{ error }}</span>{% endfor %}
 </div>

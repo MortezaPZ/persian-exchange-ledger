@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% load sarrafi %}
+{% block title %}تراز دارایی {{ snapshot.date|jalali }} — {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>تراز دارایی — {{ snapshot.date|jalali }}</h1>
+    <p>{% if snapshot.is_automatic %}آرشیو خودکار پایان همان روز{% else %}ثبت دستی{% endif %}</p>
+  </div>
+  <div class="page-actions">
+    <a href="{% url 'reports:net_worth_history' %}" class="btn btn-secondary">بازگشت به تاریخچه</a>
+  </div>
+</div>
+{% include "reports/_display_controls.html" %}
+
+<div class="stat" style="max-width:360px; margin-bottom:18px">
+  <div class="stat-label">جمع کل تراز دارایی</div>
+  <div class="stat-value" style="font-size:26px; color:{% if snapshot.grand_total < 0 %}var(--danger){% else %}var(--success){% endif %}">
+    {{ snapshot.grand_total|base_amount }}
+  </div>
+  <div class="stat-sub">{{ BASE_UNIT }}</div>
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>تفکیک به ارز</h2></div>
+  <div class="card-body tight">
+    <div class="table-wrap">
+      <table class="data">
+        <thead>
+          <tr>
+            <th>ارز</th><th>نقدی (بانک/صندوق)</th><th>خالص طلب از مشتریان</th>
+            <th>جمع این ارز</th><th>نرخ آن روز</th><th>ارزش به {{ BASE_UNIT }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <td><strong>{{ row.currency|unit_label }}</strong></td>
+              <td class="num">{% plain_money row.house row.currency %}</td>
+              <td class="num">{% plain_money row.customer row.currency %}</td>
+              <td class="num">{% plain_money row.net row.currency %}</td>
+              <td class="num muted">{% if row.currency.is_base %}—{% elif row.rate %}{{ row.rate|base_amount }}{% else %}<span class="badge badge-neutral">نرخ ندارد</span>{% endif %}</td>
+              <td class="num">{% if row.base_value is not None %}{% plain_money row.base_value None %}{% else %}<span class="muted">—</span>{% endif %}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6" class="empty">داده‌ای ثبت نشده است.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

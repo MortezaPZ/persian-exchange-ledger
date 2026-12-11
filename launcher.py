@@ -55,12 +55,6 @@ def data_dir():
     پس داده‌ها همیشه در پوشه ثابت کاربر می‌نشیند و مسیرش در خود برنامه
     (صفحه پشتیبان‌گیری) نشان داده می‌شود.
     """
-    explicit = os.environ.get("SARRAFI_DATA_DIR")
-    if explicit:
-        path = Path(explicit).expanduser().resolve()
-        path.mkdir(parents=True, exist_ok=True)
-        return path
-
     if not is_frozen():
         path = Path(__file__).resolve().parent / "desktop-data"
         path.mkdir(parents=True, exist_ok=True)
@@ -200,7 +194,7 @@ def bootstrap_django(paths):
     os.environ["DB_ENGINE"] = "sqlite"
     os.environ["DEBUG"] = "False"
     os.environ["ALLOWED_HOSTS"] = "*"
-    os.environ.setdefault("DISPLAY_UNIT", "rial")
+    os.environ["DISPLAY_UNIT"] = "rial"
 
     if not is_frozen():
         sys.path.insert(0, str(bundle_dir()))
@@ -242,6 +236,16 @@ def prepare_database(paths):
     backup = backup_on_startup()
     if backup is not None:
         say(f"  نسخه پشتیبان خودکار گرفته شد: {backup.name}")
+
+    try:
+        from reports.archiving import ensure_daily_snapshots
+
+        created = ensure_daily_snapshots()
+        if created:
+            say(f"  تراز {len(created)} روز گذشته آرشیو شد.")
+    except Exception as exc:
+        say(f"  (آرشیو خودکار تراز دارایی انجام نشد: {exc})")
+
     return None
 
 

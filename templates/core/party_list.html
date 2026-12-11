@@ -14,6 +14,7 @@
   </div>
   {% endif %}
 </div>
+{% include "reports/_display_controls.html" %}
 
 <form method="get" class="filter-bar">
   <div class="field" style="min-width:220px">
@@ -26,6 +27,15 @@
       <option value="">همه</option>
       {% for value, label in kinds %}
         <option value="{{ value }}" {% if kind == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label>گروه</label>
+    <select name="group" class="input">
+      <option value="">همه گروه‌ها</option>
+      {% for g in groups %}
+        <option value="{{ g.pk }}" {% if group == g.pk|stringformat:"s" %}selected{% endif %}>{{ g.name }}</option>
       {% endfor %}
     </select>
   </div>
@@ -43,13 +53,18 @@
     <div class="table-wrap">
       <table class="data">
         <thead>
-          <tr><th>نام</th><th>نوع</th><th>ارز حساب</th><th>تماس</th><th>مانده‌ها</th><th>وضعیت</th><th></th></tr>
+          <tr><th>نام</th><th>نوع</th><th>گروه</th><th>ارز حساب</th><th>تماس</th><th>مانده‌ها</th><th>وضعیت</th><th></th></tr>
         </thead>
         <tbody>
           {% for row in rows %}
             <tr>
               <td><a href="{% url 'core:party_detail' row.party.pk %}"><strong>{{ row.party.name }}</strong></a></td>
               <td>{{ row.party.kind_label }}</td>
+              <td>
+                {% for g in row.groups %}
+                  <span class="chip">{{ g }}</span>
+                {% empty %}<span class="muted">—</span>{% endfor %}
+              </td>
               <td>{{ row.party.currency.name|default:"چندارزی" }}</td>
               <td class="muted" dir="ltr" style="text-align:start">{{ row.party.phone|default:"—" }}</td>
               <td>
@@ -69,7 +84,7 @@
               </td>
             </tr>
           {% empty %}
-            <tr><td colspan="7" class="empty">
+            <tr><td colspan="8" class="empty">
               <strong>طرف حسابی پیدا نشد.</strong>
               {% if 'party.manage' in MY_PERMS %}با دکمه بالا اولین مشتری را تعریف کنید.{% endif %}
             </td></tr>

@@ -11,11 +11,14 @@
   {% if party %}
   <div class="page-actions">
     <button onclick="window.print()" class="btn btn-secondary">چاپ</button>
+    <button type="button" class="btn btn-secondary no-print" data-open-dialog="report-email-statement">ارسال به ایمیل</button>
+    {% include "reports/_email_dialog.html" with report_key="statement" report_object_id=party.pk %}
     <a href="{% url 'reports:statement_export' party.pk %}?{{ request.GET.urlencode }}" class="btn btn-secondary">خروجی اکسل</a>
     <a href="{% url 'reports:statement_pdf' party.pk %}?{{ request.GET.urlencode }}" class="btn btn-secondary">خروجی PDF</a>
   </div>
   {% endif %}
 </div>
+{% include "reports/_display_controls.html" %}
 
 <form method="get" class="filter-bar" {% if party %}action="{% url 'ledger:statement_detail' party.pk %}"{% endif %}>
   <div class="field" style="min-width:220px">

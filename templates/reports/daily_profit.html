@@ -10,7 +10,52 @@
   </div>
 </div>
 
-{% include "reports/_range_filter.html" %}
+<form method="get" class="filter-bar">
+  <div class="field">
+    <label>از تاریخ</label>
+    <input type="text" name="from" value="{{ date_from }}" class="input date-input" dir="ltr" placeholder="۱۴۰۵/۰۵/۰۱">
+  </div>
+  <div class="field">
+    <label>تا تاریخ</label>
+    <input type="text" name="to" value="{{ date_to }}" class="input date-input" dir="ltr" placeholder="۱۴۰۵/۰۵/۳۱">
+  </div>
+  <div class="field">
+    <label>ارز</label>
+    <select name="currency" class="input">
+      <option value="">همه ارزها با هم</option>
+      {% for c in currencies %}
+        <option value="{{ c.pk }}" {% if selected_currency and c.pk == selected_currency.pk %}selected{% endif %}>{{ c.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field"><label>&nbsp;</label><button type="submit" class="btn">اعمال فیلتر</button></div>
+  <div class="field">
+    <label>&nbsp;</label>
+    <a href="{% querystring_export 'xlsx' %}" class="btn btn-secondary">خروجی اکسل</a>
+  </div>
+  <div class="field">
+    <label>&nbsp;</label>
+    <a href="{% querystring_export 'pdf' %}" class="btn btn-secondary">خروجی PDF</a>
+  </div>
+  <div class="field">
+    <label>&nbsp;</label>
+    <button type="button" onclick="window.print()" class="btn btn-secondary">چاپ</button>
+  </div>
+  <div class="field">
+    <label>&nbsp;</label>
+    <button type="button" class="btn btn-secondary no-print"
+            data-open-dialog="report-email-daily_profit">ارسال به ایمیل</button>
+  </div>
+</form>
+{% include "reports/_email_dialog.html" with report_key="daily_profit" %}
+{% include "reports/_display_controls.html" %}
+
+{% if selected_currency %}
+  <div class="notice" style="margin-bottom:16px">
+    فقط سود و زیان <strong>{{ selected_currency.name }}</strong> نشان داده می‌شود.
+    <a href="?from={{ date_from }}&to={{ date_to }}">دیدن همه ارزها با هم ←</a>
+  </div>
+{% endif %}
 
 <div class="notice" style="margin-bottom:16px">
   <strong>سود کِی حساب می‌شود؟</strong>

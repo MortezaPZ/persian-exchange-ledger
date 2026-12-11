@@ -9,16 +9,28 @@
     <p>مانده همه مشتری‌ها در همه ارزها، به‌علاوه ارزش ریالی با نرخ لحظه‌ای.</p>
   </div>
   <div class="page-actions">
-    <a href="?export=xlsx{% if not only_nonzero %}&all=1{% endif %}" class="btn btn-secondary">خروجی اکسل</a>
-    <a href="?export=pdf{% if not only_nonzero %}&all=1{% endif %}" class="btn btn-secondary">خروجی PDF</a>
+    <a href="?export=xlsx{% if selected_group %}&group={{ selected_group.pk }}{% endif %}{% if q %}&q={{ q }}{% endif %}{% if not only_nonzero %}&all=1{% endif %}" class="btn btn-secondary">خروجی اکسل</a>
+    <a href="?export=pdf{% if selected_group %}&group={{ selected_group.pk }}{% endif %}{% if q %}&q={{ q }}{% endif %}{% if not only_nonzero %}&all=1{% endif %}" class="btn btn-secondary">خروجی PDF</a>
     <button onclick="window.print()" class="btn btn-secondary">چاپ</button>
+    <button type="button" class="btn btn-secondary no-print" data-open-dialog="report-email-customers">ارسال به ایمیل</button>
+    {% include "reports/_email_dialog.html" with report_key="customers" %}
   </div>
 </div>
+{% include "reports/_display_controls.html" %}
 
 <form method="get" class="filter-bar">
   <div class="field" style="min-width:240px">
     <label>جستجوی مشتری</label>
     <input type="text" name="q" value="{{ q }}" class="input" placeholder="نام یا شماره تماس">
+  </div>
+  <div class="field">
+    <label>گروه</label>
+    <select name="group" class="input">
+      <option value="">همه گروه‌ها</option>
+      {% for g in groups %}
+        <option value="{{ g.pk }}" {% if selected_group and g.pk == selected_group.pk %}selected{% endif %}>{{ g.name }}</option>
+      {% endfor %}
+    </select>
   </div>
   <div class="field">
     <label>&nbsp;</label>

@@ -7,6 +7,7 @@
   • مجوزها و نقش‌های پیش‌فرض را می‌سازد
   • ارزهای ریال، درهم، دلار و تتر را تعریف می‌کند
   • حساب‌های سیستمی (موقعیت ارزی، صندوق، افتتاحیه) را می‌سازد
+  • گروه‌های پیش‌فرض مشتریان (مثل «مشتریان درهمی») را می‌سازد
   • یک کاربر مدیر می‌سازد
 
 اجرای دوباره‌اش بی‌خطر است؛ چیزی را دوباره نمی‌سازد و داده‌ای را پاک نمی‌کند.
@@ -16,7 +17,7 @@ from django.db import transaction
 
 from accounts.models import Permission, Role, User
 from accounts.permissions import DEFAULT_ROLES
-from core.models import Currency, Party
+from core.models import Currency, CustomerGroup, Party
 
 CURRENCIES = [
     {"code": "IRR", "name": "ریال", "symbol": "﷼", "decimal_places": 0,
@@ -124,6 +125,23 @@ class Command(BaseCommand):
             defaults={"name": "حساب افتتاحیه", "is_system": True},
         )
         self.stdout.write("  ✓ صندوق و حساب افتتاحیه آماده شد")
+
+        # ۶) گروه‌های پیش‌فرض مشتریان
+        #
+        # یک گروه برای هر ارز غیرپایه می‌سازیم (مثل «مشتریان درهمی») تا کاربر
+        # از همان ابتدا بتواند مشتری‌ها را دسته‌بندی کند — مورد کارفرما. این
+        # گروه‌ها فقط ساخته می‌شوند و هیچ مشتری‌ای به آن‌ها وصل نمی‌شود؛
+        # خودش تعیین می‌کند چه کسی در کدام گروه است. اگر کاربر قبلاً گروهی با
+        # همین نام ساخته باشد، دست نمی‌زنیم.
+        for currency in Currency.objects.filter(is_active=True, is_base=False):
+            group, created = CustomerGroup.objects.get_or_create(
+                name=f"مشتریان {currency.name}",
+                defaults={"basis": CustomerGroup.Basis.CURRENCY, "currency": currency},
+            )
+            if created:
+                self.stdout.write(f"  ✓ گروه «{group.name}» ساخته شد")
+        if not CustomerGroup.objects.exists():
+            self.stdout.write("  · گروه مشتریان آماده است")
 
         # ۵) کاربر مدیر
         if not options["skip_admin"]:

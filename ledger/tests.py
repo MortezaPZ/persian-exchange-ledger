@@ -33,8 +33,8 @@ class LedgerTestBase(TestCase):
         cls.aed = Currency.objects.create(code="AED", name="درهم", decimal_places=2, sort_order=1)
         cls.usd = Currency.objects.create(code="USD", name="دلار", decimal_places=2, sort_order=2)
 
-        cls.customer = Party.objects.create(kind=Party.Kind.CUSTOMER, name="مشتری آزمایشی")
-        cls.supplier = Party.objects.create(kind=Party.Kind.CUSTOMER, name="رضا کریمی")
+        cls.customer = Party.objects.create(kind=Party.Kind.CUSTOMER, name="مشتری دوم")
+        cls.supplier = Party.objects.create(kind=Party.Kind.CUSTOMER, name="عارف")
         cls.bank = Party.objects.create(kind=Party.Kind.BANK, name="بانک سامان",
                                         currency=cls.rial, code="SAMAN")
         cls.today = timezone.localdate()

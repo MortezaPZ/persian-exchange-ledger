@@ -45,6 +45,53 @@ class Currency(models.Model):
         return cls.objects.filter(is_base=True).first()
 
 
+class CustomerGroup(models.Model):
+    """گروه و دسته‌بندی مشتریان (مورد کارفرما: «امکان گروه‌بندی مشتریان،
+    مثلاً مشتریان درهمی یا تتر، یا مشتریان به نسبت شهر و محل»).
+
+    یک گروه، خودش را به چند دسته از این نظر مشخص می‌کند که بر چه اساسی دسته‌بندی
+    شده — تا گزارش‌ها و فیلترها بتوانند «گروه‌های ارزی» را از «گروه‌های شهر»
+    تشخیص دهند. برای گروه‌های ارزی، ارز مربوطه هم ذخیره می‌شود.
+    """
+
+    class Basis(models.TextChoices):
+        CURRENCY = "currency", "ارز"
+        LOCATION = "location", "شهر / محل"
+        OTHER = "other", "سایر"
+
+    name = models.CharField("نام گروه", max_length=64)
+    basis = models.CharField("مبنای گروه‌بندی", max_length=16,
+                             choices=Basis.choices, default=Basis.OTHER)
+    currency = models.ForeignKey(
+        Currency, verbose_name="ارز گروه", on_delete=models.PROTECT,
+        null=True, blank=True, related_name="customer_groups",
+        help_text="فقط برای گروه‌هایی که مبنای آن‌ها ارز است (مثل «مشتریان درهمی»).",
+    )
+    is_active = models.BooleanField("فعال", default=True)
+    note = models.TextField("توضیحات", blank=True)
+
+    created_at = models.DateTimeField("زمان ایجاد", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "گروه مشتریان"
+        verbose_name_plural = "گروه‌های مشتریان"
+        ordering = ["basis", "name"]
+        constraints = [
+            models.UniqueConstraint(fields=["name"], name="uniq_customer_group_name")
+        ]
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        if self.basis == self.Basis.CURRENCY and self.currency_id is None:
+            raise ValidationError({"currency": "گروه با مبنای «ارز» باید ارز مشخصی داشته باشد."})
+        if self.basis != self.Basis.CURRENCY:
+            self.currency = None
+
+
 class Party(models.Model):
     """طرف حساب: مشتری، بانک، صندوق، یا موقعیت ارزی خود صرافی.
 
@@ -60,6 +107,12 @@ class Party(models.Model):
         EXPENSE = "expense", "دسته‌بندی هزینه"
         INCOME = "income", "دسته‌بندی درآمد"
         EQUITY = "equity", "سرمایه"
+
+    groups = models.ManyToManyField(
+        CustomerGroup, verbose_name="گروه‌ها", blank=True,
+        related_name="parties", db_index=True,
+        help_text="دسته‌بندی مشتری — مثلاً «مشتریان درهمی» یا «مشتریان شیراز».",
+    )
 
     kind = models.CharField("نوع", max_length=16, choices=Kind.choices, default=Kind.CUSTOMER, db_index=True)
     name = models.CharField("نام", max_length=128)

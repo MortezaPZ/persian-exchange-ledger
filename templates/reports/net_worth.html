@@ -9,10 +9,24 @@
     <p>خالص ارزش صرافی همین الان — نقدی که در بانک‌ها و صندوق‌ها دارید، به‌علاوه خالص طلب از مشتریان.</p>
   </div>
   <div class="page-actions">
+    <a href="{% url 'reports:net_worth_history' %}" class="btn btn-secondary">تاریخچه تراز دارایی</a>
+    <form method="post" action="{% url 'reports:net_worth_archive_now' %}" class="inline">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-secondary">ثبت تراز امروز</button>
+    </form>
     <a href="?export=xlsx" class="btn btn-secondary">خروجی اکسل</a>
     <a href="?export=pdf" class="btn btn-secondary">خروجی PDF</a>
     <button onclick="window.print()" class="btn btn-secondary">چاپ</button>
+    <button type="button" class="btn btn-secondary no-print" data-open-dialog="report-email-net_worth">ارسال به ایمیل</button>
+    {% include "reports/_email_dialog.html" with report_key="net_worth" %}
   </div>
+</div>
+{% include "reports/_display_controls.html" %}
+
+<div class="notice" style="margin-bottom:18px">
+  سیستم هر روز، خودش قبل از شروع روز بعد، تراز روز قبل را آرشیو می‌کند —
+  نیازی به کار دستی نیست. دکمه «ثبت تراز امروز» فقط برای وقتی است که بخواهید
+  همین لحظه، بدون صبر تا فردا، یک نسخه از تراز امروز را هم جداگانه نگه دارید.
 </div>
 
 <div class="notice" style="margin-bottom:18px">

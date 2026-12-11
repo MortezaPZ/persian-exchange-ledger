@@ -3,29 +3,74 @@ from decimal import Decimal
 from django import forms
 
 from .fields import AmountField, BaseAmountField
-from .models import Currency, FxRate, Party, RateSource, RateSourceMapping
+from .models import (Currency, CustomerGroup, FxRate, Party, RateSource,
+                     RateSourceMapping)
 
 INPUT = {"class": "input"}
+
+
+class CustomerGroupForm(forms.ModelForm):
+    """فرم تعریف گروه مشتری (دسته‌بندی)."""
+
+    class Meta:
+        model = CustomerGroup
+        fields = ["name", "basis", "currency", "is_active", "note"]
+        labels = {
+            "name": "نام گروه", "basis": "مبنای گروه‌بندی",
+            "currency": "ارز گروه", "is_active": "فعال", "note": "توضیحات",
+        }
+        help_texts = {
+            "basis": "گروه ارزی (مثل «مشتریان درهمی») فقط معاملات همان ارز را در بر می‌گیرد؛ "
+                     "گروه شهر/محل صرفاً دسته‌بندی نمایشی است.",
+            "currency": "فقط اگر مبنای گروه «ارز» است پر شود.",
+        }
+        widgets = {
+            "name": forms.TextInput(attrs=INPUT),
+            "basis": forms.Select(attrs=INPUT),
+            "currency": forms.Select(attrs=INPUT),
+            "is_active": forms.CheckboxInput(attrs={"class": "checkbox"}),
+            "note": forms.Textarea(attrs={**INPUT, "rows": 3}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["currency"].queryset = Currency.objects.filter(
+            is_active=True, is_base=False
+        ).order_by("sort_order", "code")
+        self.fields["currency"].empty_label = "— فقط گروه ارزی —"
+
+    def clean(self):
+        cleaned = super().clean()
+        basis = cleaned.get("basis")
+        currency = cleaned.get("currency")
+        if basis == CustomerGroup.Basis.CURRENCY and not currency:
+            self.add_error("currency", "گروه با مبنای ارز باید ارز مشخصی داشته باشد.")
+        if basis != CustomerGroup.Basis.CURRENCY:
+            cleaned["currency"] = None
+        return cleaned
 
 
 class PartyForm(forms.ModelForm):
     class Meta:
         model = Party
-        fields = ["kind", "name", "code", "currency", "phone", "national_id",
+        fields = ["kind", "groups", "name", "code", "currency", "phone", "national_id",
                   "telegram_id", "whatsapp_no", "is_active", "note"]
         labels = {
-            "kind": "نوع حساب", "name": "نام", "code": "کد حساب", "currency": "ارز حساب",
+            "kind": "نوع حساب", "groups": "گروه / دسته‌بندی",
+            "name": "نام", "code": "کد حساب", "currency": "ارز حساب",
             "phone": "شماره تماس", "national_id": "کد ملی / شناسه",
             "telegram_id": "شناسه تلگرام", "whatsapp_no": "شماره واتس‌اپ",
             "is_active": "فعال", "note": "توضیحات",
         }
         help_texts = {
             "telegram_id": "برای مرحله ۴ (ربات). اگر خالی باشد ربات به این مشتری پاسخ نمی‌دهد.",
-            "whatsapp_no": "با کد کشور، بدون علامت + یا صفر ابتدایی",
+            "whatsapp_no": "با کد کشور، مثلاً 989000000001",
             "is_active": "مشتری هیچ‌وقت پاک نمی‌شود؛ فقط غیرفعال می‌شود تا سوابقش بماند.",
+            "groups": "می‌توانید چند گروه انتخاب کنید (Ctrl یا Shift). اختیاری است.",
         }
         widgets = {
             "kind": forms.Select(attrs=INPUT),
+            "groups": forms.SelectMultiple(attrs={**INPUT, "rows": 4}),
             "name": forms.TextInput(attrs=INPUT),
             "code": forms.TextInput(attrs={**INPUT, "dir": "ltr"}),
             "currency": forms.Select(attrs=INPUT),
@@ -43,6 +88,9 @@ class PartyForm(forms.ModelForm):
             "sort_order", "code"
         )
         self.fields["currency"].empty_label = "— برای مشتری خالی بماند —"
+        self.fields["groups"].queryset = CustomerGroup.objects.filter(is_active=True).order_by(
+            "basis", "name"
+        )
         if self.instance.pk and self.instance.is_system:
             self.fields["kind"].disabled = True
             self.fields["currency"].disabled = True

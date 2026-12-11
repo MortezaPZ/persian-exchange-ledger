@@ -20,28 +20,32 @@
         </div>
       {% endif %}
 
-      <form method="post" data-once>
+      <form method="post" data-once data-lock-scope="{{ user.pk }}:deal">
         {% csrf_token %}
 
         <div class="field wide" style="margin-bottom:14px">
           <label class="required">نوع معامله</label>
-          <div class="radio-row">
-            {% for radio in form.side %}
-              <label>{{ radio.tag }} {{ radio.choice_label }}</label>
-            {% endfor %}
+          <div class="field-control">
+            <div class="radio-row">
+              {% for radio in form.side %}
+                <label>{{ radio.tag }} {{ radio.choice_label }}</label>
+              {% endfor %}
+            </div>
+            <button type="button" class="field-lock" data-lock-field="side" data-lock-label="نوع معامله"
+                    aria-pressed="false" aria-label="قفل کردن نوع معامله" title="ثابت نگه‌داشتن این مقدار">🔓</button>
           </div>
           {% for error in form.side.errors %}<span class="error">{{ error }}</span>{% endfor %}
         </div>
 
         <div class="form-grid">
           {% include "_field.html" with field=form.date %}
-          {% include "_field.html" with field=form.counterparty %}
-          {% include "_field.html" with field=form.currency %}
+          {% include "_field.html" with field=form.counterparty lockable=1 %}
+          {% include "_field.html" with field=form.currency lockable=1 %}
           {% include "_field.html" with field=form.quantity %}
           {% include "_field.html" with field=form.unit_price %}
           {% include "_field.html" with field=form.total_amount %}
-          {% include "_field.html" with field=form.delivery_account %}
-          {% include "_field.html" with field=form.settle_account %}
+          {% include "_field.html" with field=form.delivery_account lockable=1 %}
+          {% include "_field.html" with field=form.settle_account lockable=1 %}
           {% include "_field.html" with field=form.description wide=1 %}
         </div>
 

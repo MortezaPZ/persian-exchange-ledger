@@ -83,7 +83,7 @@ class TopbarBalanceTests(LedgerTestBase):
         for url in ["/", "/deal/new/", "/vouchers/", "/core/parties/"]:
             html = self.client.get(url).content.decode()
             self.assertIn("topbar-balances", html, f"نوار موجودی در {url} نیست")
-            self.assertIn("درهم", html)
+            self.assertIn('id="topbarBalances"', html)
 
     def test_topbar_hidden_before_login(self):
         html = self.client.get("/accounts/login/").content.decode()

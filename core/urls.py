@@ -5,10 +5,15 @@ from . import views
 app_name = "core"
 
 urlpatterns = [
+    path("whats-new/", views.whats_new, name="whats_new"),
     path("parties/", views.party_list, name="party_list"),
     path("parties/new/", views.party_edit, name="party_create"),
     path("parties/<int:pk>/edit/", views.party_edit, name="party_edit"),
     path("parties/<int:pk>/", views.party_detail, name="party_detail"),
+
+    path("groups/", views.group_list, name="group_list"),
+    path("groups/new/", views.group_edit, name="group_create"),
+    path("groups/<int:pk>/edit/", views.group_edit, name="group_edit"),
 
     path("currencies/", views.currency_list, name="currency_list"),
     path("currencies/new/", views.currency_edit, name="currency_create"),

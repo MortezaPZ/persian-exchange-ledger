@@ -23,14 +23,14 @@
         {% for error in form.non_field_errors %}{{ error }}{% endfor %}
       </div>
     {% endif %}
-    <form method="post" data-once>
+    <form method="post" data-once data-lock-scope="{{ user.pk }}:party-transfer">
       {% csrf_token %}
       <div class="form-grid">
         {% include "_field.html" with field=form.date %}
-        {% include "_field.html" with field=form.currency %}
-        {% include "_field.html" with field=form.from_party %}
-        {% include "_field.html" with field=form.to_party %}
-        {% include "_field.html" with field=form.amount %}
+        {% include "_field.html" with field=form.currency lockable=1 %}
+        {% include "_field.html" with field=form.from_party lockable=1 %}
+        {% include "_field.html" with field=form.to_party lockable=1 %}
+        {% include "_field.html" with field=form.amount lockable=1 %}
         {% include "_field.html" with field=form.description wide=1 %}
       </div>
 {% if description_suggestions %}

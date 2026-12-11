@@ -1,0 +1,22 @@
+<dialog class="email-dialog" id="report-email-{{ report_key }}">
+  <div class="card-head"><h2>ارسال گزارش با ایمیل</h2></div>
+  <div class="card-body">
+    <form method="post" action="{% url 'reports:send_email' %}" data-once>
+      {% csrf_token %}
+      <input type="hidden" name="report" value="{{ report_key }}">
+      {% if report_object_id %}<input type="hidden" name="object_id" value="{{ report_object_id }}">{% endif %}
+      <input type="hidden" name="filters" value="{{ request.GET.urlencode }}">
+      <input type="hidden" name="next_url" value="{{ request.get_full_path }}">
+      <div class="field">
+        <label for="report-email-recipient-{{ report_key }}" class="required">ایمیل گیرنده</label>
+        <input class="input" id="report-email-recipient-{{ report_key }}" type="email"
+               name="recipient" value="{{ user.email }}" required maxlength="254"
+               placeholder="name@example.com" dir="ltr">
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn">ارسال PDF</button>
+        <button type="button" class="btn btn-secondary" data-close-dialog>بازگشت</button>
+      </div>
+    </form>
+  </div>
+</dialog>

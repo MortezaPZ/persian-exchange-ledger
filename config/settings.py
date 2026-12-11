@@ -5,10 +5,7 @@ import os
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-# Server environments live outside releases; desktop keeps the legacy default.
-# An explicit path also lets isolated checks avoid reading the real .env.
-load_dotenv(Path(os.environ.get("SARRAFI_ENV_FILE", str(BASE_DIR / ".env"))))
-
+load_dotenv(BASE_DIR / ".env")
 
 
 def env(key, default=""):
@@ -24,6 +21,8 @@ def env_bool(key, default=False):
 #: چون ممکن است خود پوشه برنامه فقط-خواندنی باشد.
 DATA_DIR = Path(env("SARRAFI_DATA_DIR", str(BASE_DIR)))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
+# در نسخه دسکتاپ، تنظیمات قابل تغییر (مثل SMTP) کنار پایگاه‌داده کاربر می‌ماند.
+load_dotenv(DATA_DIR / ".env", override=False)
 
 
 def _persistent_secret_key():
@@ -150,13 +149,6 @@ TIME_ZONE = env("TIME_ZONE", "Asia/Tehran")
 USE_I18N = True
 USE_TZ = True
 
-# Private uploads survive release replacements. MEDIA_URL is intentionally not
-# routed by Django or nginx; use receipt_download instead of FileField.url.
-MEDIA_ROOT = Path(env("SARRAFI_MEDIA_ROOT", str(DATA_DIR / "media")))
-MEDIA_URL = "/media/"
-FILE_UPLOAD_PERMISSIONS = 0o600
-FILE_UPLOAD_DIRECTORY_PERMISSIONS = 0o700
-
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = DATA_DIR / "staticfiles"
@@ -197,6 +189,16 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 # واحد نمایش مبالغ ارز پایه: "toman" یا "rial"
 DISPLAY_UNIT = env("DISPLAY_UNIT", "rial").lower()
 BASE_CURRENCY_CODE = env("BASE_CURRENCY_CODE", "IRR")
+
+# --- ارسال PDF گزارش‌ها ----------------------------------------------------
+EMAIL_HOST = env("EMAIL_HOST", "").strip()
+EMAIL_PORT = int(env("EMAIL_PORT", "587") or "587")
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", False)
+EMAIL_TIMEOUT = int(env("EMAIL_TIMEOUT", "15") or "15")
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "").strip() or EMAIL_HOST_USER or "no-reply@localhost"
 
 LOGGING = {
     "version": 1,

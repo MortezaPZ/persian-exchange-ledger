@@ -4,8 +4,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db import transaction
-from django.db.models import Q, Sum
+from django.db.models import Count, Q, Sum
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -16,15 +15,15 @@ from accounts.decorators import require_perm
 from accounts.models import AuditLog
 from accounts.permissions import Perm
 from core import rates as rate_service
-from core.jalali import month_start_gregorian, persian_digits, today_gregorian
+from core.jalali import format_jalali, month_start_gregorian, persian_digits, today_gregorian
 from core.models import Currency, Party
 from core.money import to_display
 
 from . import balances, services
-from .forms import (CashMovementForm, DealForm, ExpenseIncomeForm, OpeningBalanceForm,
-                    PartyTransferForm, TransferForm, VoidForm, VoucherFilterForm)
-from .models import Deal, Voucher, VoucherAttachment
-from .forms import SettlementForm, DeliveryForm
+from .forms import (CashMovementForm, CurrencyExchangeForm, DealForm, ExpenseIncomeForm,
+                    OpeningBalanceForm, PartyTransferForm, TransferForm, VoidForm,
+                    VoucherFilterForm)
+from .models import Deal, Voucher
 
 ZERO = Decimal("0")
 
@@ -37,6 +36,21 @@ def dashboard(request):
     today = today_gregorian()
     month_start = month_start_gregorian()
 
+    try:
+        from reports.archiving import ensure_daily_snapshots
+
+        ensure_daily_snapshots(today=today)
+    except Exception:
+        # آرشیو روزانه نباید داشبورد را بیاندازد، ولی اگر چیزی شکست بخورد باید
+        # مشخص باشد — تا داستان «یک روز آرشیو شد و بعدش دیگر نه» دوباره تکرار
+        # نشود. خطا در لاگ سرور و در صفحه تاریخچه تراز دیده نمی‌شود، پس آنجا
+        # هم پیام می‌گذاریم.
+        import logging
+
+        logging.getLogger("sarrafi.archiving").exception(
+            "آرشیو خودکار روزانه تراز دارایی در داشبورد شکست خورد"
+        )
+
     house = balances.house_accounts_summary()
     rate_rows = rate_service.latest_rate_rows()
 
@@ -46,9 +60,16 @@ def dashboard(request):
     )
 
     def deal_stats(qs):
-        buy = qs.filter(side=Deal.Side.BUY).aggregate(total=Sum("total_base"))["total"] or ZERO
-        sell = qs.filter(side=Deal.Side.SELL).aggregate(total=Sum("total_base"))["total"] or ZERO
-        return {"count": qs.count(), "buy": buy, "sell": sell}
+        totals = qs.aggregate(
+            count=Count("id"),
+            buy=Sum("total_base", filter=Q(side=Deal.Side.BUY)),
+            sell=Sum("total_base", filter=Q(side=Deal.Side.SELL)),
+        )
+        return {
+            "count": totals["count"],
+            "buy": totals["buy"] or ZERO,
+            "sell": totals["sell"] or ZERO,
+        }
 
     stats_today = deal_stats(today_deals)
     stats_month = deal_stats(month_deals)
@@ -325,6 +346,39 @@ def party_transfer_create(request):
 
 
 @require_perm(Perm.VOUCHER_ADD)
+def currency_exchange_create(request):
+    """تبدیل مستقیم یک ارز به ارز دیگر، با دو طرف حساب که می‌توانند متفاوت باشند."""
+    form = CurrencyExchangeForm(request.POST or None)
+
+    if request.method == "GET" and request.GET:
+        initial = {k: v for k, v in request.GET.items() if v}
+        if initial:
+            form = CurrencyExchangeForm(initial=initial)
+
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        try:
+            voucher = services.post_currency_exchange(
+                date=data["date"],
+                in_currency=data["in_currency"], in_amount=data["in_amount"],
+                in_party=data["in_party"], in_account=data.get("in_account"),
+                out_currency=data["out_currency"], out_amount=data["out_amount"],
+                out_party=data["out_party"], out_account=data.get("out_account"),
+                description=data["description"], created_by=request.user,
+            )
+        except services.LedgerError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, f"سند شماره {persian_digits(voucher.number)} ثبت شد.")
+            return redirect("ledger:currency_exchange_create")
+
+    return render(request, "ledger/currency_exchange_form.html", {
+        "form": form,
+        "description_suggestions": recent_descriptions(Voucher.Kind.EXCHANGE),
+    })
+
+
+@require_perm(Perm.VOUCHER_ADD)
 def expense_income_create(request, kind):
     """ثبت هزینه یا درآمد.
 
@@ -419,70 +473,57 @@ def voucher_list(request):
 def voucher_detail(request, pk):
     voucher = get_object_or_404(
         Voucher.objects.select_related("created_by", "reverses")
-        .prefetch_related("entries__party", "entries__currency", "deal__settlements__payment", "deal__settlements__created_by"),
+        .prefetch_related("entries__party", "entries__currency"),
         pk=pk,
     )
-    if request.method == "POST" and request.FILES.get("file"):
-        upload = request.FILES["file"]
-        if upload.name.lower().split(".")[-1] not in {"jpg", "jpeg", "png", "pdf"}:
-            messages.error(request, "فرمت مجاز: JPG، PNG یا PDF است.")
-            return redirect("ledger:voucher_detail", pk=pk)
-        VoucherAttachment.objects.create(voucher=voucher, file=upload,
-                                         title=request.POST.get("title", ""), uploaded_by=request.user)
-        messages.success(request, "فایل پیوست شد.")
-        return redirect("ledger:voucher_detail", pk=pk)
     deal = getattr(voucher, "deal", None)
     reversal = getattr(voucher, "reversed_by", None)
     return render(request, "ledger/voucher_detail.html", {
         "voucher": voucher, "deal": deal, "reversal": reversal,
-        "settlement_form": SettlementForm(deal=deal) if deal else None,
-        "delivery_form": DeliveryForm(deal=deal, auto_id="delivery_%s") if deal else None,
-        "attachments": voucher.attachments.all(),
     })
 
 
-@require_perm(Perm.VOUCHER_EDIT)
-def voucher_attachment_delete(request, pk, attachment_pk):
-    attachment = get_object_or_404(VoucherAttachment, pk=attachment_pk, voucher_id=pk)
-    attachment.file.delete(save=False)
-    attachment.delete()
-    messages.success(request, "پیوست حذف شد.")
-    return redirect("ledger:voucher_detail", pk=pk)
+@require_perm(Perm.VOUCHER_VIEW)
+def voucher_pdf(request, pk):
+    """نسخه PDF سند، برای پیوست ایمیل."""
+    from core.money import base_unit_label
+    from reports.exporters import fmt_number, to_pdf
 
+    voucher = get_object_or_404(
+        Voucher.objects.select_related("created_by", "deal__counterparty", "deal__currency")
+        .prefetch_related("entries__party", "entries__currency"),
+        pk=pk,
+    )
+    headers = ["ردیف", "طرف حساب", "ارز", "بدهکار", "بستانکار", "نرخ قفل‌شده", "شرح"]
+    rows = []
+    for entry in voucher.entries.all():
+        places = 0 if entry.currency.is_base else entry.currency.decimal_places
+        debit = to_display(entry.debit) if entry.currency.is_base else entry.debit
+        credit = to_display(entry.credit) if entry.currency.is_base else entry.credit
+        currency_name = base_unit_label() if entry.currency.is_base else entry.currency.name
+        rows.append([
+            persian_digits(entry.row_no), entry.party.name, currency_name,
+            fmt_number(debit, places) if entry.amount > 0 else "—",
+            fmt_number(credit, places) if entry.amount < 0 else "—",
+            fmt_number(entry.rate_to_base, 2), entry.description or voucher.description,
+        ])
 
-@require_perm(Perm.VOUCHER_ADD)
-def deal_settlement_add(request, pk):
-    deal = get_object_or_404(Deal, pk=pk)
-    if request.method != "POST":
-        return redirect("ledger:voucher_detail", pk=deal.voucher_id)
-
-    # Lock the shared payment as well as the invoice, in one stable order.
-    # Do not validate a cached form before acquiring these locks.
-    try:
-        payment_id = int(request.POST.get("payment", ""))
-    except (TypeError, ValueError):
-        payment_id = None
-    lock_ids = {deal.voucher_id}
-    if payment_id is not None and 0 < payment_id <= 9223372036854775807:
-        lock_ids.add(payment_id)
-    with transaction.atomic():
-        list(Voucher.objects.select_for_update().filter(pk__in=lock_ids).order_by("pk"))
-        deal = get_object_or_404(Deal, pk=pk)
-        form_class = DeliveryForm if request.POST.get("allocation_kind") == "delivery" else SettlementForm
-        form = form_class(request.POST, deal=deal)
-        if form.is_valid():
-            obj = form.save(commit=False)
-            obj.deal, obj.created_by = deal, request.user
-            obj.save()
-            messages.success(request, "تخصیص تسویه ثبت شد.")
-
-    if form.errors:
-        # رد شدن فرم (مثلاً مبلغ بیش از مانده) نباید بی‌صدا باشد؛ وگرنه کاربر
-        # فکر می‌کند ثبت شده در حالی که فقط صفحه رفرش شده است.
-        for errors in form.errors.values():
-            for error in errors:
-                messages.error(request, error)
-    return redirect("ledger:voucher_detail", pk=deal.voucher_id)
+    title = f"سند شماره {persian_digits(voucher.number or voucher.pk)}"
+    subtitle = f"{voucher.get_kind_display()} — {format_jalali(voucher.date)} — {voucher.get_status_display()}"
+    deal = getattr(voucher, "deal", None)
+    if deal:
+        subtitle += (
+            f" — {deal.get_side_display()} {deal.counterparty.name} — "
+            f"{fmt_number(deal.quantity, deal.currency.decimal_places)} {deal.currency.name}"
+        )
+    if voucher.description:
+        subtitle += f" — {voucher.description}"
+    audit.log(
+        AuditLog.Action.EXPORT, summary=f"خروجی PDF سند {voucher.number}",
+        model_name="Voucher", object_id=voucher.pk,
+    )
+    return to_pdf(title, headers, rows, subtitle=subtitle,
+                  filename=f"voucher-{voucher.number or voucher.pk}")
 
 
 @require_perm(Perm.VOUCHER_VOID)

@@ -25,14 +25,14 @@
           {% for error in form.non_field_errors %}{{ error }}{% endfor %}
         </div>
       {% endif %}
-      <form method="post" data-once>
+      <form method="post" data-once data-lock-scope="{{ user.pk }}:cash-{{ kind }}">
         {% csrf_token %}
         <div class="form-grid">
           {% include "_field.html" with field=form.date %}
-          {% include "_field.html" with field=form.party %}
-          {% include "_field.html" with field=form.currency %}
-          {% include "_field.html" with field=form.account %}
-          {% include "_field.html" with field=form.amount %}
+          {% include "_field.html" with field=form.party lockable=1 %}
+          {% include "_field.html" with field=form.currency lockable=1 %}
+          {% include "_field.html" with field=form.account lockable=1 %}
+          {% include "_field.html" with field=form.amount lockable=1 %}
           {% include "_field.html" with field=form.description wide=1 %}
         </div>
 
